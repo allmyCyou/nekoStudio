@@ -8,8 +8,8 @@ android-compileSdk = "37"
 android-minSdk = "24"
 android-targetSdk = "37"
 
-android-versionCode = "30"
-android-versionPrefix = "4.9"
+android-versionCode = "31"
+android-versionPrefix = "5.0"
 
 android-ndk-version = "30.0.16248370"
 android-buildTools-version = "37.0.0"
