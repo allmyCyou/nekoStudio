@@ -9,17 +9,13 @@ plugins {
 
 val libsNdk = libs.versions.android.ndk.version.get()
 val libsCmake = libs.versions.cmake.version.get()
-val libsCompileSdk = libs.versions.android.compileSdk.get().toInt()
+val libsCompileSdk = libs.versions.android.compileSdk.get()
 val libsMinSdk = libs.versions.android.minSdk.get().toInt()
 val libsBuildTools = libs.versions.android.buildTools.version.get()
 
 android {
     namespace = "libs.libs.libs"
-    compileSdk {
-        version = libsCompileSdk {
-            minorApiLevel = 1
-        }
-    }
+    compileSdk = libsCompileSdk
     buildToolsVersion = libsBuildTools
     ndkVersion = libsNdk
 
