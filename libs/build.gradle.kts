@@ -15,7 +15,11 @@ val libsBuildTools = libs.versions.android.buildTools.version.get()
 
 android {
     namespace = "libs.libs.libs"
-    compileSdk = libsCompileSdk
+    compileSdk {
+        version = release(libsCompileSdk) {
+            minorApiLevel = 1
+        }
+    }
     buildToolsVersion = libsBuildTools
     ndkVersion = libsNdk
 
