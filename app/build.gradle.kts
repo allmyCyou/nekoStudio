@@ -11,7 +11,7 @@ plugins {
     alias(libs.plugins.kotlinx.serialization)
 }
 
-val libsCompileSdk = libs.versions.android.compileSdk.get()
+val libsCompileSdk = libs.versions.android.compileSdk.get().toInt()
 val libsMinSdk = libs.versions.android.minSdk.get().toInt()
 val libsTargetSdk = libs.versions.android.targetSdk.get().toInt()
 val libsVersionCode = libs.versions.android.versionCode.get().toInt()
