@@ -253,7 +253,6 @@ fun <T> CommandInputSection(
             },
             enabled = true,
             singleLine = false,
-            visualTransformation = VisualTransformation.None,
             interactionSource = interactionSource,
             isError = false,
             label = {
