@@ -30,7 +30,7 @@ val envNewKeyPassword = providers.environmentVariable("RELEASE_KEY_PASSWORD").or
 android {
     namespace = "com.adb.kitty"
     compileSdk {
-        version = release(libsCompileSdk) {
+        version = libsCompileSdk {
             minorApiLevel = 1
         }
     }
