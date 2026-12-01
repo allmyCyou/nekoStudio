@@ -4,6 +4,8 @@
 agp = "9.6.0-alpha07"
 kotlin = "2.5.0-RC2"
 
+android-compileSdkExtension = "37.1"
+
 android-compileSdk = "37"
 android-minSdk = "24"
 android-targetSdk = "37"
@@ -12,7 +14,7 @@ android-versionCode = "31"
 android-versionPrefix = "5.0"
 
 android-ndk-version = "30.0.16248370"
-android-buildTools-version = "37.0.1"
+android-buildTools-version = "37.0.0"
 cmake-version = "4.4.2"
 
 kotlinxCoroutines = "1.11.0"
