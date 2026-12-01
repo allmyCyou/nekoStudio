@@ -12,12 +12,12 @@ val libsCmake = libs.versions.cmake.version.get()
 val libsCompileSdk = libs.versions.android.compileSdk.get().toInt()
 val libsMinSdk = libs.versions.android.minSdk.get().toInt()
 val libsBuildTools = libs.versions.android.buildTools.version.get()
-val libsCompileSdkExtension = libs.versions.android.compileSdkExtension.get()
+val libsCompileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
 
 android {
     namespace = "libs.libs.libs"
     compileSdk = libsCompileSdk
-    compileSdkExtension = libsCompileSdkExtension
+    compileSdkMinor = libsCompileSdkMinor
     buildToolsVersion = libsBuildTools
     ndkVersion = libsNdk
 

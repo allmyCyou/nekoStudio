@@ -4,8 +4,7 @@
 agp = "9.6.0-alpha07"
 kotlin = "2.5.0-RC2"
 
-android-compileSdkExtension = "37.1"
-
+android-compileSdkMinor = "1"
 android-compileSdk = "37"
 android-minSdk = "24"
 android-targetSdk = "37"
