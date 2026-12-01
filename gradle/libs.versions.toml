@@ -12,7 +12,7 @@ android-versionCode = "31"
 android-versionPrefix = "5.0"
 
 android-ndk-version = "30.0.16248370"
-android-buildTools-version = "37.0.0"
+android-buildTools-version = "37.1.0"
 cmake-version = "4.4.2"
 
 kotlinxCoroutines = "1.11.0"
