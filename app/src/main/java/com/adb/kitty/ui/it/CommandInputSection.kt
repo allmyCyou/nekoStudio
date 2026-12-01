@@ -45,6 +45,7 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.launch
 
+@Suppress("DEPRECATION")
 @SuppressLint("ClickableViewAccessibility")
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -253,6 +254,7 @@ fun <T> CommandInputSection(
             },
             enabled = true,
             singleLine = false,
+            visualTransformation = VisualTransformation.None,
             interactionSource = interactionSource,
             isError = false,
             label = {
