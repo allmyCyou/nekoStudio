@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name" translatable="false">nekoStudio©️allmyCyou</string>
+    <string name="app_name" translatable="false">nekoStudio</string>
     <string name="app_logs">null</string>
     <string name="documents_name">App data storage directory</string>
     <string name="app_bar_name">instruction set tools</string>

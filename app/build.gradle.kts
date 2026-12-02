@@ -20,6 +20,7 @@ val libsVersionCode = libs.versions.android.versionCode.get().toInt()
 
 val buildDate = SimpleDateFormat("yyyyMMdd").format(Date())
 val libsVersionPrefix = libs.versions.android.versionPrefix.get()
+val libsGitHub = libs.versions.github.original.get()
 
 val libsNdk = libs.versions.android.ndk.version.get()
 val libsCmake = libs.versions.cmake.version.get()
@@ -59,7 +60,7 @@ android {
         minSdk = libsMinSdk
         targetSdk = libsTargetSdk
         versionCode = libsVersionCode
-        versionName = "$libsVersionPrefix-$buildDate"
+        versionName = "$libsVersionPrefix-$buildDate-$libsGitHub"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
