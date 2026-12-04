@@ -14,7 +14,6 @@ android-versionPrefix = "5.0"
 github-original = "allmyCyou@github.com"
 app-name = "com.adb.kitty"
 libs-name = "libs.libs.libs"
-root-name = "nekoStudio"
 
 android-ndk-version = "30.0.16248370"
 android-buildTools-version = "37.0.0"

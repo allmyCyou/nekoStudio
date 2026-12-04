@@ -2,8 +2,6 @@
 
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
-val libsRoot = libs.versions.root.name.get()
-
 pluginManagement {
   repositories {
     gradlePluginPortal()
@@ -26,7 +24,7 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = libsRoot
+rootProject.name = "nekoStudio"
 
 include(":app")
 include(":libs")
