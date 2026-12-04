@@ -22,7 +22,7 @@
   - [x] push
   - [x] pull
   - [x] reboot
-  - [x] usb
+  - [ ] usb
   - [x] mdns
   - [x] abb
   - [ ] sideload
