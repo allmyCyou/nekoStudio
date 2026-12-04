@@ -2034,7 +2034,6 @@ class MainActivity : ComponentActivity() {
         super.onDestroy()
         readerJob?.cancel()
         usbConn?.close()
-        unregisterReceiver(usbPermissionReceiver)
         unregisterReceiver(systemReceiver)
     }
 }
