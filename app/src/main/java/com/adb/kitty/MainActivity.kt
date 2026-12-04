@@ -555,13 +555,6 @@ class MainActivity : ComponentActivity() {
         // 前台服务启动
         tryToStartService()
 
-        // USB 权限回调广播（单独注册为 NOT_EXPORTED）
-        ContextCompat.registerReceiver(
-            this,
-            usbPermissionReceiver,
-            IntentFilter(ACTION_USB_PERMISSION),
-            ContextCompat.RECEIVER_NOT_EXPORTED
-        )
         // 除非 Activity 销毁，否则不允许注销，这是预期行为，如果被注销则破坏整体逻辑，破坏等于重写整个应用的所有逻辑
         val systemIntentFilter = IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
@@ -584,6 +577,7 @@ class MainActivity : ComponentActivity() {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED)
             addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+            addAction(ACTION_USB_PERMISSION)
         }
         val mediaFilter = IntentFilter().apply {
             addAction(Intent.ACTION_MEDIA_MOUNTED)
@@ -616,32 +610,28 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private val usbPermissionReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            if (intent?.action == ACTION_USB_PERMISSION) {
-                val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
-                if (granted) {
-                    val device = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                        intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
-                    } else {
-                        @Suppress("DEPRECATION")
-                        intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
-                    }
-                    if (device != null) {
-                        appendLog("[INFO] USB 调试设备权限获取成功")
-                        adbService?.connectToInterface(device, flashFolder)
-                    }
-                } else {
-                    appendLog("[Warn] 用户拒绝了 USB 权限申请")
-                }
-            }
-        }
-    }
-
     private val systemReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 // 单一处理，逻辑清晰不冲突，互不影响
+                ACTION_USB_PERMISSION -> {
+                    val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
+                    if (granted) {
+                        val device = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE, UsbDevice::class.java)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            intent.getParcelableExtra(UsbManager.EXTRA_DEVICE)
+                        }
+                        if (device != null) {
+                            appendLog("[INFO] USB 调试设备权限获取成功")
+                            adbService?.connectToInterface(device, flashFolder)
+                        }
+                    } else {
+                        appendLog("[Warn] 用户拒绝了 USB 权限申请")
+                    }
+                }
+
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> {
                     appendLog("[INFO] USB 主机设备已连接")
                     isUsbAttached = true
@@ -746,14 +736,14 @@ class MainActivity : ComponentActivity() {
 
                 AudioManager.ACTION_AUDIO_BECOMING_NOISY -> {
                     // 耳机拔出/蓝牙断开导致音频即将外放，音乐播放器应在此暂停播放
-                    appendLog("[Warn] 🔊 音频输出设备断开，暂停播放")
+                    appendLog("[Warn] 🔊 音频输出设备断开")
                 }
 
                 LocationManager.PROVIDERS_CHANGED_ACTION -> {
                     val safeContext = context ?: return
                     val lm = safeContext.getSystemService(Context.LOCATION_SERVICE) as LocationManager
                     val isGpsOn = lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
-                    appendLog("[INFO] 📍 定位服务状态变化，GPS启用: $isGpsOn")
+                    appendLog("[INFO] GPS状态: $isGpsOn")
                 }
  
                 Intent.ACTION_AIRPLANE_MODE_CHANGED -> {
@@ -772,13 +762,13 @@ class MainActivity : ComponentActivity() {
                 PowerManager.ACTION_DEVICE_IDLE_MODE_CHANGED -> {
                     val safeContext = context ?: return
                     val pm = safeContext.getSystemService(Context.POWER_SERVICE) as PowerManager
-                    appendLog("[INFO] 💤 Doze低电耗模式切换: ${pm.isDeviceIdleMode}")
+                    appendLog("[INFO] 💤 Doze低电耗模式: ${pm.isDeviceIdleMode}")
                 }
 
                 PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> {
                     val safeContext = context ?: return
                     val pm = safeContext.getSystemService(Context.POWER_SERVICE) as PowerManager
-                    appendLog("[INFO] 🔋 省电模式切换: ${pm.isPowerSaveMode}")
+                    appendLog("[INFO] 🔋 省电模式: ${pm.isPowerSaveMode}")
                 }
 
                 Intent.ACTION_MEDIA_MOUNTED -> {
