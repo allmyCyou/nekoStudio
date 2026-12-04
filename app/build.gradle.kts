@@ -11,8 +11,9 @@ plugins {
     alias(libs.plugins.kotlinx.serialization)
 }
 
-val libsCompileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
+val libsApp = libs.versions.app.name.get()
 
+val libsCompileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
 val libsCompileSdk = libs.versions.android.compileSdk.get().toInt()
 val libsMinSdk = libs.versions.android.minSdk.get().toInt()
 val libsTargetSdk = libs.versions.android.targetSdk.get().toInt()
@@ -31,7 +32,7 @@ val envNewKeyAlias = providers.environmentVariable("RELEASE_KEY_ALIAS").orElse("
 val envNewKeyPassword = providers.environmentVariable("RELEASE_KEY_PASSWORD").orElse("").get()
 
 android {
-    namespace = "com.adb.kitty"
+    namespace = libsApp
     compileSdk = libsCompileSdk
     compileSdkMinor = libsCompileSdkMinor
     buildToolsVersion = libsBuildTools
@@ -56,7 +57,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.adb.kitty"
+        applicationId = libsApp
         minSdk = libsMinSdk
         targetSdk = libsTargetSdk
         versionCode = libsVersionCode

@@ -7,6 +7,8 @@ plugins {
     alias(libs.plugins.kotlinx.serialization)
 }
 
+val libsApp = libs.versions.libs.name.get()
+
 val libsNdk = libs.versions.android.ndk.version.get()
 val libsCmake = libs.versions.cmake.version.get()
 val libsCompileSdk = libs.versions.android.compileSdk.get().toInt()
@@ -15,7 +17,7 @@ val libsBuildTools = libs.versions.android.buildTools.version.get()
 val libsCompileSdkMinor = libs.versions.android.compileSdkMinor.get().toInt()
 
 android {
-    namespace = "libs.libs.libs"
+    namespace = libsApp
     compileSdk = libsCompileSdk
     compileSdkMinor = libsCompileSdkMinor
     buildToolsVersion = libsBuildTools
