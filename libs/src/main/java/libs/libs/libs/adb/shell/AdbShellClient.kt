@@ -169,7 +169,7 @@ public class AdbShellClient(
     ): ShellCommandResult = withContext(Dispatchers.IO) {
         val startTime = System.currentTimeMillis()
         val sessionId = sessionCounter.incrementAndGet()
-        var stream: AdbStream? = null
+        var stream: AdbStreamLike? = null
 
         try {
             withTimeout(timeoutMs) {
@@ -229,7 +229,7 @@ public class AdbShellClient(
         val sentinel = "__ADB_EXIT_CODE_${startTime}__:"
         val wrappedCommand = "($command); printf \"\n$sentinel%d\" \$?"
 
-        var stream: AdbStream? = null
+        var stream: AdbStreamLike? = null
         try {
             withTimeout(timeoutMs) {
                 stream = runCatching { connection.openStream("exec:$wrappedCommand") }.getOrNull()
