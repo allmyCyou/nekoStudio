@@ -294,7 +294,7 @@ public class AdbUsbHostConnection(
         dispatchJob?.cancel()
         dispatchJob = connectionScope.launch {
             try {
-                while (isTransportOpen()) {
+                while (isTransportOpen) {
                     val packet = try {
                         readPacketInternal(nowMs() + DISPATCH_IDLE_TIMEOUT_MS, negotiatedMaxPayloadSize)
                     } catch (_: UsbIdleTimeoutException) {
