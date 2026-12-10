@@ -292,7 +292,8 @@ public class AdbAbbClient(
             var n: Int
             while (stream.read(buffer).also { n = it } != -1) {
                 if (n > 0) {
-                    writeStream.write(if (n == buffer.size) buffer else buffer.copyOf(n))
+                    // 直接传原 buffer 和有效长度 n，底层自动截断，零拷贝！
+                    writeStream.write(buffer, 0, n)
                     written += n
                     onProgress?.invoke(written, size)
                 }
