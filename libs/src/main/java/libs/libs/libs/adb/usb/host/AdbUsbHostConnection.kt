@@ -331,7 +331,7 @@ public class AdbUsbHostConnection(
                             sendPacketInternal(
                                 AdbPacket(AdbCommand.CMD_CLSE, packet.arg1, packet.arg0, ByteArray(0))
                             )
-                        }
+                        }.onFailure { e -> }
                     }
                 }
             } finally {
