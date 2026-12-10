@@ -110,6 +110,8 @@ import com.adb.kitty.data.fastboot.*
 import com.adb.kitty.service.*
 import com.adb.kitty.R
 
+import libs.libs.libs.adb.shell.AdbShellClient
+import libs.libs.libs.adb.sync.AdbPushHelper
 import libs.libs.libs.adb.abb.AbbUninstallOptions
 
 @Keep
@@ -937,6 +939,9 @@ class MainActivity : ComponentActivity() {
         appendLog("[INFO] Updated console title to: $newTitle")
     }
 
+    // 追踪当前活跃的 shell client（TCP 或 USB），供 --shell-exit 使用
+    private var activeShellClient: AdbShellClient? = null
+
     @OptIn(FlowPreview::class)
     private fun handleAdbCommand(adbCmd: String) {
         // 在调用此方法之前 adb 就已经被 cmd.removePrefix("adb ").trim()，所以后续只需要识别 adb 后面的参数即可
@@ -944,6 +949,21 @@ class MainActivity : ComponentActivity() {
         if (client == null) {
             appendLog("[error] ADB可能未初始化")
             return
+        }
+
+        val useUsb = adbCmd.contains("--usb")
+        val cleaned = if (useUsb) adbCmd.replace("--usb", "").trim() else adbCmd
+
+        if (useUsb) {
+            val head = cleaned.split("\\s+".toRegex()).getOrNull(0)?.lowercase()
+            if (head in setOf("connect", "pair", "mdns")) {
+                appendLog("[error] --usb 不适用于网络命令 $head（请去掉 --usb）")
+                return
+            }
+            if (adbService?.usbConnection == null) {
+                appendLog("[error] USB ADB 未连接，请先通过 OTG 插线授权")
+                return
+            }
         }
 
         val tokens = adbCmd.split("\\s+".toRegex())
@@ -1086,64 +1106,23 @@ class MainActivity : ComponentActivity() {
                     }
 
                     "shell" -> {
-                        val cmd = adbCmd.removePrefix("shell").trim()
-
-                        // 1. 如果当前有正在运行的 Shell 流，先主动关闭并取消收集 Job
-                        activeSessionId?.let { oldId ->
-                            val oldJob = activeSessionJob
-                            activeSessionId = null
-                            activeSessionJob = null
-                            lifecycleScope.launch { client.shell.exit(oldId) }
-                            oldJob?.cancel()
-                        }
-
-                        // 2. 启动新的 Shell 会话（返回的 streamFlow 已在后台完成按行切分）
-                        val (sessionId, streamFlow) = client.shell.execStreamWithSession(cmd)
-                        activeSessionId = sessionId
-
-                        activeSessionJob = lifecycleScope.launch {
-                            try {
-                                // 慢速模式
-                                streamFlow
-                                    .sample(200.milliseconds)
-                                    .collect { chunk ->
-                                    // chunk.data 已是 LineBuffer 剥离了 \n/\r\n 的单行字节数组
-                                    val line = String(chunk.data, Charsets.UTF_8)
-                                    if (line.isNotEmpty()) {
-                                        // 独立单行，直接传入
-                                        appendLog(line)
-                                    }
-                                }
-                            } catch (e: Exception) {
-                                // 过滤掉协程正常取消异常，仅打印非取消类网络/数据流异常
-                                if (e !is CancellationException) {
-                                    appendLog("[error] Shell 流异常中断: ${e.message}")
-                                }
-                            } finally {
-                                // 正常结束或流断开时，恢复 Session 状态
-                                if (activeSessionId == sessionId) {
-                                    activeSessionId = null
-                                    activeSessionJob = null
-                                }
-                            }
-                        }
+                        val cmd = cleaned.removePrefix("shell").trim()
+                        val shellClient = if (useUsb) adbService!!.usbShell!! else client.shell
+                        startShellSession(shellClient, cmd)
                     }
 
                     "--shell-exit" -> {
                         val sessionId = activeSessionId
-                        if (sessionId != null) {
+                        val shellClient = activeShellClient
+                        if (sessionId != null && shellClient != null) {
                             val jobToCancel = activeSessionJob
-                            // 先重置状态变量，防止逻辑重入
                             activeSessionId = null
                             activeSessionJob = null
-
+                            activeShellClient = null
                             lifecycleScope.launch {
-                                val success = client.shell.exit(sessionId)
-                                if (success) {
-                                    appendLog("[info] 已成功主动关闭 ADB Shell 流 (Session: $sessionId)")
-                                } else {
-                                    appendLog("[warn] 关闭 Shell 流失败或流已释放 (Session: $sessionId)")
-                                }
+                                val ok = shellClient.exit(sessionId)
+                                if (ok) appendLog("[info] 已关闭 Shell (Session: $sessionId)")
+                                else appendLog("[warn] 关闭失败或流已释放")
                             }
                             jobToCancel?.cancel()
                         } else {
@@ -1165,31 +1144,37 @@ class MainActivity : ComponentActivity() {
 
                     "reboot" -> {
                         val target = tokens.getOrNull(1) ?: ""
-                        appendLog("[info] 正在重启设备 ${if (target.isNotEmpty()) "($target)" else ""}...")
-                        val success = client.reboot(target)
-                        if (success) {
-                            appendLog("[success] 重启命令已投递")
+                        val success = if (useUsb) {
+                            runCatching {
+                                val c = adbService!!.usbConnection!!
+                                val dest = if (target.isBlank()) "reboot:" else "reboot:$target"
+                                val s = c.openStream(dest)
+                                s?.close()
+                                s != null
+                            }.getOrDefault(true)
                         } else {
-                            appendLog("[error] 重启命令发送失败")
+                            client.reboot(target)
                         }
+                        if (success) appendLog("[success] 重启已投递")
+                        else appendLog("[error] 重启失败")
                     }
 
                     "features" -> {
-                        val features = client.features
-                        appendLog("[info] 当前设备支持的 ADB Features (${features.size} 项):")
+                        val features = if (useUsb) adbService!!.usbFeatures else client.features
+                        appendLog("[info] ${if (useUsb) "USB" else "TCP"} Features (${features.size}):")
                         appendLog(features.joinToString(", "))
                     }
 
                     "status" -> {
-                        val currState = client.state.value
-                        appendLog("[info] 当前 Connection 状态: $currState")
+                        val st = if (useUsb) adbService!!.usbState else client.state.value
+                        appendLog("[info] ${if (useUsb) "USB" else "TCP"} 状态: $st")
                     }
 
                     "push" -> {
                         val localPath = tokens.getOrNull(1)
                         val remotePath = tokens.getOrNull(2)
                         if (localPath.isNullOrBlank() || remotePath.isNullOrBlank()) {
-                            appendLog("[error] 参数错误，用法: adb push <本地路径> <远程路径>")
+                            appendLog("[error] 用法: adb push <本地> <远程>")
                             return@launch
                         }
                         val localFile = File(localPath)
@@ -1198,17 +1183,25 @@ class MainActivity : ComponentActivity() {
                             return@launch
                         }
 
-                        appendLog("[info] 正在推送 $localPath 到 $remotePath ...")
-                        var lastProgressStep = -1
-                        val res = client.push(localFile, remotePath) { written, total ->
-                            if (total > 0) {
-                                val percent = ((written * 100) / total).toInt()
-                                val step = percent / 25 // 计算处于第几个 25% 区间 (0, 1, 2, 3, 4)
-                                if (step != lastProgressStep) {
-                                    lastProgressStep = step
-                                    appendLog("[info] 推送进度: $percent% ($written/$total B)")
+                        var lastStep = -1
+                        val onProgress: (Long, Long) -> Unit = { w, t ->
+                            if (t > 0) {
+                                val p = ((w * 100) / t).toInt()
+                                val s = p / 25
+                                if (s != lastStep) {
+                                    lastStep = s
+                                    appendLog("[info] 推送进度: $p% ($w/$t B)")
                                 }
                             }
+                        }
+
+                        // 核心分派：通过 AdbPushHelper 统一处理
+                        val res = if (useUsb) {
+                            val sync = adbService!!.usbSync!!
+                            val shell = adbService!!.usbShell!!
+                            AdbPushHelper.push(shell, sync, localFile, remotePath, onProgress = onProgress)
+                        } else {
+                            client.push(localFile, remotePath, onProgress = onProgress)
                         }
 
                         res.onSuccess { appendLog("[success] 推送完成") }
@@ -1219,56 +1212,59 @@ class MainActivity : ComponentActivity() {
                         val remotePath = tokens.getOrNull(1)
                         val localPath = tokens.getOrNull(2)
                         if (remotePath.isNullOrBlank() || localPath.isNullOrBlank()) {
-                            appendLog("[error] 参数错误，用法: adb pull <远程路径> <本地路径>")
+                            appendLog("[error] 用法: adb pull <远程> <本地>")
                             return@launch
                         }
                         val localFile = File(localPath)
+                        localFile.parentFile?.mkdirs()
 
-                        appendLog("[info] 正在从 $remotePath 拉取到 $localPath ...")
-                        var lastProgressStep = -1
-                        val res = client.pull(remotePath, localFile) { read, total ->
-                            if (total > 0) {
-                                val percent = ((read * 100) / total).toInt()
-                                val step = percent / 25
-                                if (step != lastProgressStep) {
-                                    lastProgressStep = step
-                                    appendLog("[info] 拉取进度: $percent% ($read/$total B)")
-                                }
+                        var lastStep = -1
+                        val onProgress: (Long, Long) -> Unit = { r, t ->
+                            if (t > 0) {
+                                val p = ((r * 100) / t).toInt()
+                                val s = p / 25
+                                if (s != lastStep) { lastStep = s; appendLog("[info] 进度: $p% ($r/$t B)") }
                             }
                         }
 
+                        val res = if (useUsb) {
+                            val sync = adbService!!.usbSync!!
+                            runCatching {
+                                localFile.outputStream().use { out ->
+                                    sync.pullV2(remotePath, out, onProgress = onProgress)
+                                }
+                            }
+                        } else {
+                            client.pull(remotePath, localFile, onProgress = onProgress)
+                        }
                         res.onSuccess { appendLog("[success] 拉取完成") }
                            .onFailure { appendLog("[error] 拉取失败: ${it.message}") }
                     }
 
                     // 应用安装 (支持 .apk 和 .apks) (adb install)
                     "install" -> {
-                        val path = adbCmd.removePrefix("install").trim()
+                        val path = cleaned.removePrefix("install").trim()
                         val apkFile = File(path)
                         if (!apkFile.exists()) {
                             appendLog("[error] 文件不存在: $path")
                             return@launch
                         }
 
-                        appendLog("[info] 正在安装 $path ...")
-                        var lastProgress = -1
-                        val onProgress: (Long, Long) -> Unit = { written, total ->
-                            if (total > 0) {
-                                val percent = ((written * 100) / total).toInt()
-                                if (percent % 25 == 0 && percent != lastProgress) {
-                                    lastProgress = percent
-                                    appendLog("[info] 安装传输进度: $percent%")
-                                }
+                        val onProgress: (Long, Long) -> Unit = { w, t ->
+                            if (t > 0 && ((w * 100) / t).toInt() % 25 == 0) {
+                                appendLog("[info] 安装传输进度: ${((w * 100) / t)}%")
                             }
                         }
+                        val isApks = apkFile.name.endsWith(".apks", ignoreCase = true)
 
-                        // 根据扩展名自动判别是单 APK 还是 APKS 集合
-                        val res = if (apkFile.name.endsWith(".apks", ignoreCase = true)) {
-                            client.installApks(apkFile, onProgress = onProgress)
+                        val res = if (useUsb) {
+                            val abb = adbService!!.usbAbb!!
+                            if (isApks) abb.installApks(apkFile, onProgress = onProgress)
+                            else abb.installApk(apkFile, onProgress = onProgress)
                         } else {
-                            client.installApk(apkFile, onProgress = onProgress)
+                            if (isApks) client.installApks(apkFile, onProgress = onProgress)
+                            else client.installApk(apkFile, onProgress = onProgress)
                         }
-
                         res.onSuccess { appendLog("[success] 安装成功") }
                            .onFailure { appendLog("[error] 安装失败: ${it.message}") }
                     }
@@ -1276,84 +1272,82 @@ class MainActivity : ComponentActivity() {
                     // 应用卸载 (adb uninstall [-k] <packageName>)
                     "uninstall" -> {
                         var keepData = false
-                        var packageName: String? = null
-
+                        var pkg: String? = null
                         var i = 1
                         while (i < tokens.size) {
-                            val token = tokens[i]
-                            if (token == "-k") {
-                                keepData = true
-                            } else if (!token.startsWith("-")) {
-                                packageName = token
-                            }
+                            if (tokens[i] == "-k") keepData = true
+                            else if (!tokens[i].startsWith("-")) pkg = tokens[i]
                             i++
                         }
 
-                        if (packageName.isNullOrBlank()) {
+                        if (pkg.isNullOrBlank()) {
                             appendLog("[error] 请指定应用包名，用法: adb uninstall [-k] <包名>")
                             return@launch
                         }
 
-                        appendLog("[info] 正在卸载 $packageName ${if (keepData) "(保留数据与缓存)" else ""}...")
-                        val options = AbbUninstallOptions(keepData = keepData)
-                        val res = client.uninstall(packageName, options)
-
+                        val opts = AbbUninstallOptions(keepData = keepData)
+                        val res = if (useUsb) adbService!!.usbAbb!!.uninstall(pkg, opts)
+                                  else client.uninstall(pkg, opts)
                         res.onSuccess { appendLog("[success] 卸载成功") }
-                           .onFailure { appendLog("[error] 卸载失败: ${it.message ?: "未知错误"}") }
+                           .onFailure { appendLog("[error] 卸载失败: ${it.message}") }
                     }
 
                     "disconnect" -> {
-                        client.disconnect()
-                        appendLog("[info] 已断开连接")
+                        if (useUsb) {
+                            adbService?.disconnectUsb()
+                            appendLog("[info] USB 已断开")
+                        } else {
+                            client.disconnect()
+                            appendLog("[info] TCP 已断开")
+                        }
                     }
 
                     else -> {
-                        // 透传 Shell 命令
-                        val cmd = adbCmd.trim()
-
-                        // 1. 如果当前有正在运行的 Shell 流，先主动关闭并取消收集 Job
-                        activeSessionId?.let { oldId ->
-                            val oldJob = activeSessionJob
-                            activeSessionId = null
-                            activeSessionJob = null
-                            lifecycleScope.launch { client.shell.exit(oldId) }
-                            oldJob?.cancel()
-                        }
-
-                        // 2. 启动新的 Shell 会话（返回的 streamFlow 已在后台完成按行切分）
-                        val (sessionId, streamFlow) = client.shell.execStreamWithSession(cmd)
-                        activeSessionId = sessionId
-
-                        activeSessionJob = lifecycleScope.launch {
-                            try {
-                                // 慢速模式
-                                streamFlow
-                                    .sample(200.milliseconds)
-                                    .collect { chunk ->
-                                    // chunk.data 已是 LineBuffer 剥离了 \n/\r\n 的单行字节数组
-                                    val line = String(chunk.data, Charsets.UTF_8)
-                                    if (line.isNotEmpty()) {
-                                        // 独立单行，直接传入
-                                        appendLog(line)
-                                    }
-                                }
-                            } catch (e: Exception) {
-                                // 过滤掉协程正常取消异常，仅打印非取消类网络/数据流异常
-                                if (e !is CancellationException) {
-                                    appendLog("[error] Shell 流异常中断: ${e.message}")
-                                }
-                            } finally {
-                                // 正常结束或流断开时，恢复 Session 状态
-                                if (activeSessionId == sessionId) {
-                                    activeSessionId = null
-                                    activeSessionJob = null
-                                }
-                            }
-                        }
+                        val cmd = cleaned.trim()
+                        val shellClient = if (useUsb) adbService!!.usbShell!! else client.shell
+                        startShellSession(shellClient, cmd)
                     }
                 }
             }.onFailure { e ->
                 appendLog("[error] 执行异常: ${e.localizedMessage}")
+            }
+        }
+    }
+
+    private fun startShellSession(shellClient: AdbShellClient, cmd: String) {
+        // 关旧的（用旧 client，防止跨通道 exit 错对象）
+        activeSessionId?.let { oldId ->
+            val oldJob = activeSessionJob
+            val oldClient = activeShellClient
+            activeSessionId = null
+            activeSessionJob = null
+            activeShellClient = null
+            oldJob?.cancel()
+            if (oldClient != null) {
+                lifecycleScope.launch { runCatching { oldClient.exit(oldId) } }
+            }
+        }
+
+        val (sessionId, streamFlow) = shellClient.execStreamWithSession(cmd)
+        activeSessionId = sessionId
+        activeShellClient = shellClient
+
+        activeSessionJob = lifecycleScope.launch {
+            try {
+                streamFlow.sample(200.milliseconds).collect { chunk ->
+                    val line = String(chunk.data, Charsets.UTF_8)
+                    if (line.isNotEmpty()) appendLog(line)
+                }
+            } catch (e: Exception) {
+                if (e !is CancellationException) {
+                    appendLog("[error] Shell 流异常中断: ${e.message}")
+                }
+            } finally {
+                if (activeSessionId == sessionId) {
+                    activeSessionId = null
+                    activeSessionJob = null
+                    activeShellClient = null
+                }
             }
         }
     }

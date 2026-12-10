@@ -23,7 +23,7 @@ import java.util.concurrent.atomic.AtomicInteger
 public class AdbConnection(
     private val keyManager: AdbKeyManager,
     private val connectionScope: CoroutineScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-) {
+) : AdbConnectionLike {
     private val socket = AdbSocket()
     private val localIdGenerator = AtomicInteger(1)
     private val writeMutex = Mutex()
@@ -196,7 +196,7 @@ public class AdbConnection(
             .toSet()
     }
 
-    public suspend fun openStream(destination: String): AdbStream? = withContext(Dispatchers.IO) {
+    public override suspend fun openStream(destination: String): AdbStream? = withContext(Dispatchers.IO) {
         check(state.value is AdbConnectionState.Connected) { "ADB Connection is not active" }
 
         // 2. 确保 A_OPEN 的 destination 字符串以 NUL ('\0') 字节结尾

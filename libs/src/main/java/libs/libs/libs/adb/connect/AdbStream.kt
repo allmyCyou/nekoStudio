@@ -16,7 +16,7 @@ public class AdbStream(
     private val connection: AdbConnection,
     public val localId: Int,
     private val maxPayloadSize: Int = AdbCommand.MAX_PAYLOAD
-) {
+) : AdbStreamLike {
     public var remoteId: Int = 0
         private set
 
@@ -64,7 +64,7 @@ public class AdbStream(
         ackQuotaChannel.trySend(grantedBytes)
     }
 
-    public suspend fun read(): ByteArray? = readNextChunk()
+    public override suspend fun read(): ByteArray? = readNextChunk()
 
     public suspend fun readNextChunk(): ByteArray? = withContext(Dispatchers.IO) {
         if (isClosed.get()) return@withContext null
@@ -109,7 +109,7 @@ public class AdbStream(
         }
     }
 
-    public suspend fun write(data: ByteArray, offset: Int = 0, length: Int = data.size): Unit = withContext(Dispatchers.IO) {
+    public override suspend fun write(data: ByteArray, offset: Int, length: Int): Unit = withContext(Dispatchers.IO) {
         if (isClosed.get()) throw IOException("AdbStream $localId is closed")
 
         streamWriteMutex.withLock {
@@ -157,7 +157,7 @@ public class AdbStream(
         }
     }
 
-    public suspend fun close(): Unit = withContext(Dispatchers.IO) {
+    public override suspend fun close(): Unit = withContext(Dispatchers.IO) {
         if (!isClosed.compareAndSet(false, true)) return@withContext
         performCleanup()
 

@@ -21,6 +21,7 @@ import libs.libs.libs.adb.shell.ShellStreamChunk
 import libs.libs.libs.adb.sync.AdbSyncClientV2
 import libs.libs.libs.adb.sync.FileStatV2
 import libs.libs.libs.adb.sync.SyncFlags
+import libs.libs.libs.adb.sync.AdbPushHelper
 import libs.libs.libs.adb.usb.accessory.AdbUsbAccessoryManager
 import libs.libs.libs.adb.usb.host.AdbUsbHostConnection
 import kotlin.coroutines.coroutineContext
@@ -74,12 +75,12 @@ public class AdbClient(
     public fun createUsbHostConnection(context: Context, device: UsbDevice): AdbUsbHostConnection {
         ensureKeyLoaded()
         val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
-        return AdbUsbHostConnection(usbManager, device)
+        return AdbUsbHostConnection(usbManager, device, keyManager)
     }
 
     public fun createUsbHostConnection(usbManager: UsbManager, device: UsbDevice): AdbUsbHostConnection {
         ensureKeyLoaded()
-        return AdbUsbHostConnection(usbManager, device)
+        return AdbUsbHostConnection(usbManager, device, keyManager)
     }
 
     public fun createUsbAccessoryManager(context: Context): AdbUsbAccessoryManager {
@@ -444,81 +445,15 @@ public class AdbClient(
     }
 
     /**
-     * 增强 Push API：处理文件或目录树传输，并按标准 `adb push` 规范推算落地路径
-     *
-     * 采用流式遍历：不缓存 File / 路径列表，内存占用与目录规模无关
+     * 增强 Push API：处理文件或目录树传输
      */
     public suspend fun push(
         local: File,
         remotePath: String,
         flags: Int = SyncFlags.FLAG_NONE,
         onProgress: ((written: Long, total: Long) -> Unit)? = null
-    ): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
-            require(local.exists()) { "本地路径不存在: ${local.absolutePath}" }
-
-            val isRemoteDir = isRemoteDirectory(remotePath) || remotePath.endsWith("/")
-
-            // === 单文件模式 ===
-            if (local.isFile) {
-                val targetRemotePath = if (isRemoteDir) {
-                    "${remotePath.trimEnd('/')}/${local.name}"
-                } else {
-                    remotePath
-                }
-                pushFile(local, targetRemotePath, flags, onProgress).getOrThrow()
-                return@runCatching
-            }
-
-            // === 目录模式 ===
-            val baseRemoteDir = if (isRemoteDir) {
-                "${remotePath.trimEnd('/')}/${local.name}"
-            } else {
-                remotePath.trimEnd('/')
-            }
-
-            // 1. 流式分批创建远端目录：每满 50 个目标就 flush 一次 mkdir -p
-            val dirBatch = ArrayList<String>(50)
-            val dirIter = local.walkTopDown().filter { it.isDirectory }.iterator()
-            while (dirIter.hasNext()) {
-                val dir = dirIter.next()
-                val relativePath = dir.relativeTo(local).path.replace('\\', '/')
-                dirBatch.add(if (relativePath.isEmpty()) baseRemoteDir else "$baseRemoteDir/$relativePath")
-                if (dirBatch.size >= 50) {
-                    flushMkdirBatch(dirBatch)
-                }
-            }
-            flushMkdirBatch(dirBatch) // 处理最后不满 50 的尾巴
-
-            // 2. 第一遍流式遍历：仅统计总字节（不缓存）
-            var totalBytes = 0L
-            val statIter = local.walkTopDown().filter { it.isFile }.iterator()
-            while (statIter.hasNext()) {
-                totalBytes += statIter.next().length()
-            }
-
-            // 3. 第二遍流式遍历：逐个推送
-            var accumulatedBytes = 0L
-            val fileIter = local.walkTopDown().filter { it.isFile }.iterator()
-            while (fileIter.hasNext()) {
-                val file = fileIter.next()
-                val relativePath = file.relativeTo(local).path.replace('\\', '/')
-                val targetPath = "$baseRemoteDir/$relativePath"
-                val currentFileSize = file.length()
-
-                pushFile(file, targetPath, flags) { fileWritten, _ ->
-                    onProgress?.invoke(accumulatedBytes + fileWritten, totalBytes)
-                }.getOrThrow()
-
-                accumulatedBytes += currentFileSize
-                onProgress?.invoke(accumulatedBytes, totalBytes)
-            }
-
-            // 空目录场景兜底
-            if (totalBytes == 0L) {
-                onProgress?.invoke(0L, 0L)
-            }
-        }
+    ): Result<Unit> {
+        return AdbPushHelper.push(shell, sync, local, remotePath, flags, onProgress)
     }
 
     /**

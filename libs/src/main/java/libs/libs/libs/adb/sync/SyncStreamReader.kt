@@ -1,13 +1,13 @@
 package libs.libs.libs.adb.sync
 
-import libs.libs.libs.adb.connect.AdbStream
+import libs.libs.libs.adb.connect.AdbStreamLike
 import kotlinx.coroutines.yield
 import java.io.OutputStream
 
 /**
  * 带有字节缓冲功能的 Sync 流读取器
  */
-public class SyncStreamReader(private val stream: AdbStream) {
+public class SyncStreamReader(private val stream: AdbStreamLike) {
     private var currentBuffer: ByteArray? = null
     private var bufferOffset = 0
 

@@ -1,6 +1,6 @@
 package libs.libs.libs.adb.sync
 
-import libs.libs.libs.adb.connect.AdbConnection
+import libs.libs.libs.adb.connect.AdbConnectionLike
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.InputStream
@@ -9,7 +9,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 public class AdbSyncClientV2(
-    connection: AdbConnection
+    connection: AdbConnectionLike
 ) : AdbSyncClient(connection) {
 
     private var isV2SupportedCache: Boolean? = null

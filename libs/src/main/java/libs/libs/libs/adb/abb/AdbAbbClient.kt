@@ -1,6 +1,6 @@
 package libs.libs.libs.adb.abb
 
-import libs.libs.libs.adb.connect.AdbConnection
+import libs.libs.libs.adb.connect.AdbConnectionLike
 import libs.libs.libs.adb.shell.AdbShellClient
 import libs.libs.libs.adb.shell.ShellCommandResult
 import libs.libs.libs.adb.shell.ShellV2Buffer
@@ -19,7 +19,7 @@ import java.util.zip.ZipFile
  */
 @OptIn(ExperimentalSerializationApi::class)
 public class AdbAbbClient(
-    @PublishedApi internal val connection: AdbConnection
+    @PublishedApi internal val connection: AdbConnectionLike
 ) {
     private val shellClient by lazy { AdbShellClient(connection) }
     private val syncClient by lazy { AdbSyncClientV2(connection) }

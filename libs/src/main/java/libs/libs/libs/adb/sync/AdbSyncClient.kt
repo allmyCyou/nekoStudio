@@ -1,7 +1,7 @@
 package libs.libs.libs.adb.sync
 
-import libs.libs.libs.adb.connect.AdbConnection
-import libs.libs.libs.adb.connect.AdbStream
+import libs.libs.libs.adb.connect.AdbConnectionLike
+import libs.libs.libs.adb.connect.AdbStreamLike
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.InputStream
@@ -10,18 +10,18 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 public open class AdbSyncClient(
-    @PublishedApi internal val connection: AdbConnection
+    @PublishedApi internal val connection: AdbConnectionLike
 ) {
     public companion object {
         public const val MAX_SYNC_DATA_SIZE: Int = 64 * 1024 - SyncCommand.HEADER_SIZE // 65,528 字节
     }
 
-    protected suspend fun openSyncStream(): AdbStream {
+    protected suspend fun openSyncStream(): AdbStreamLike {
         return connection.openStream("sync:")
             ?: throw IllegalStateException("Failed to open ADB sync: service")
     }
 
-    protected suspend fun openSyncReader(): Pair<AdbStream, SyncStreamReader> {
+    protected suspend fun openSyncReader(): Pair<AdbStreamLike, SyncStreamReader> {
         val stream = openSyncStream()
         return stream to SyncStreamReader(stream)
     }
