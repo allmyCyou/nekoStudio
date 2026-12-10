@@ -2,6 +2,7 @@ package libs.libs.libs.adb.sync
 
 import libs.libs.libs.adb.connect.AdbConnectionLike
 import libs.libs.libs.adb.connect.AdbStreamLike
+import libs.libs.libs.adb.connect.write
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.InputStream
