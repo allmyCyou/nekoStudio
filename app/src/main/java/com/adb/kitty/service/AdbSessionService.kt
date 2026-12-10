@@ -784,16 +784,8 @@ class AdbSessionService : Service() {
         adbUsbAbb = null
 
         val defaultComment = "nekoStudio@adbClient"
-        val keyManager = AdbKeyManager().apply {
+        val km = AdbKeyManager().apply {
             initFromDirectory(File(this@AdbSessionService.filesDir, "adb_keys"), comment = defaultComment)
-        }
-
-        val km = keyManager ?: run {
-            appendLog("[error] keyManager 未初始化，无法进行 ADB 握手")
-            conn.releaseInterface(iface)
-            conn.close()
-            this@AdbSessionService.usbConn = null
-            return
         }
 
         // 把已 open + claim 的连接交给 AdbUsbHostConnection，只做协议层
@@ -833,8 +825,8 @@ class AdbSessionService : Service() {
                     is UsbAdbState.Disconnected -> {
                         appendLog("[warn] USB ADB 连接已断开")
                         // 物理连接清理（可能在 USB 拔线时抛异常，忽略即可）
-                        runCatching { conn.releaseInterface(iface) }
-                        runCatching { conn.close() }
+                        runCatching { conn.releaseInterface(iface) }.onFailure { e -> }
+                        runCatching { conn.close() }.onFailure { e -> }
                         if (this@AdbSessionService.usbConn === conn) {
                             this@AdbSessionService.usbConn = null
                         }

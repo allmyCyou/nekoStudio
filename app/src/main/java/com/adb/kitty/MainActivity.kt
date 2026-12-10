@@ -1309,6 +1309,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @OptIn(FlowPreview::class)
     private fun startShellSession(shellClient: AdbShellClient, cmd: String) {
         // 关旧的（用旧 client，防止跨通道 exit 错对象）
         activeSessionId?.let { oldId ->
@@ -1319,7 +1320,7 @@ class MainActivity : ComponentActivity() {
             activeShellClient = null
             oldJob?.cancel()
             if (oldClient != null) {
-                lifecycleScope.launch { runCatching { oldClient.exit(oldId) } }
+                lifecycleScope.launch { runCatching { oldClient.exit(oldId) }.onFailure { e -> } }
             }
         }
 
