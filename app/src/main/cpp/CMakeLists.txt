@@ -34,7 +34,11 @@ target_link_libraries(native-lib PRIVATE
     android
 )
 
-target_link_options(native-lib PRIVATE "-Wl,-z,max-page-size=65536")
+target_link_options(native-lib PRIVATE 
+    "-Wl,--exclude-libs,libssl.a"
+    "-Wl,--exclude-libs,libcrypto.a"
+    "-Wl,-z,max-page-size=65536"
+)
 
 # 4096 16384 65536
 

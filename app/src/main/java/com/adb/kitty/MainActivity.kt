@@ -659,11 +659,11 @@ class MainActivity : ComponentActivity() {
                     when (wifiState) {
                         WifiManager.WIFI_STATE_ENABLED -> {
                             isWifiEnabled = true
-                            appendLog("[INFO] ⏳ WLAN 已开启")
+                            appendLog("[INFO] WLAN 已开启")
                         }
                         WifiManager.WIFI_STATE_DISABLED -> {
                             isWifiEnabled = false
-                            appendLog("[Warn] ⏳ WLAN 已关闭")
+                            appendLog("[Warn] WLAN 已关闭")
                         }
                     }
                 }
@@ -672,16 +672,16 @@ class MainActivity : ComponentActivity() {
                     val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
                     when (state) {
                         BluetoothAdapter.STATE_ON -> {
-                            appendLog("[INFO] 📶 蓝牙已开启")
+                            appendLog("[INFO] 蓝牙已开启")
                         }
                         BluetoothAdapter.STATE_OFF -> {
-                            appendLog("[Warn] 📶 蓝牙已关闭")
+                            appendLog("[Warn] 蓝牙已关闭")
                         }
                         BluetoothAdapter.STATE_TURNING_ON -> {
-                            appendLog("[INFO] ⏳ 蓝牙开启中")
+                            appendLog("[INFO] 蓝牙开启中")
                         }
                         BluetoothAdapter.STATE_TURNING_OFF -> {
-                            appendLog("[INFO] ⏳ 蓝牙关闭中")
+                            appendLog("[INFO] 蓝牙关闭中")
                         }
                     }
                 }
