@@ -782,7 +782,8 @@ class AdbSessionService : Service() {
         adbUsbShell = null
         adbUsbSync = null
         adbUsbAbb = null
-    
+
+        val keyManager: AdbKeyManager
         val km = keyManager ?: run {
             appendLog("[error] keyManager 未初始化，无法进行 ADB 握手")
             conn.releaseInterface(iface)
@@ -790,11 +791,11 @@ class AdbSessionService : Service() {
             this@AdbSessionService.usbConn = null
             return
         }
-    
+
         // 把已 open + claim 的连接交给 AdbUsbHostConnection，只做协议层
         val adbConn = AdbUsbHostConnection(usbManager, device, km)
         appendLog("[INFO] 正在握手 (CNXN + AUTH)，首次连接请在设备上允许 USB 调试.")
-    
+
         val ok = adbConn.connectWithOpened(
             conn = conn,
             iface = iface,
@@ -802,7 +803,7 @@ class AdbSessionService : Service() {
             outEp = outEp,
             authTimeoutMs = 60_000L
         )
-    
+
         if (!ok) {
             appendLog("[error] ADB 握手失败")
             // connectWithOpened 内部 ownsTransport=false，不 close；Service 负责清理
@@ -811,16 +812,16 @@ class AdbSessionService : Service() {
             this@AdbSessionService.usbConn = null
             return
         }
-    
+
         adbUsbConnection = adbConn
         adbUsbShell = AdbShellClient(adbConn)
         adbUsbSync = AdbSyncClientV2(adbConn)
         adbUsbAbb = AdbAbbClient(adbConn)
-    
+
         appendLog("[success] ADB USB 连接成功 | 序列号: $serial")
         appendLog("[INFO] banner: ${adbConn.banner}")
         appendLog("[INFO] features (${adbConn.features.size}): ${adbConn.features.joinToString(",")}")
-    
+
         // 监听到 Disconnected 时，Service 负责 release + close 物理连接
         serviceScope.launch {
             adbConn.state.collect { s ->
