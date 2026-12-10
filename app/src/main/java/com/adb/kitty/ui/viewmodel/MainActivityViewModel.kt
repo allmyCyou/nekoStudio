@@ -294,7 +294,6 @@ class MainActivityViewModel(application: Application) : AndroidViewModel(applica
         AdbCommand("USB连接专属", "adb --usb uninstall "),
         AdbCommand("USB连接专属", "adb --usb status"),
         AdbCommand("USB连接专属", "adb --usb features"),
-        AdbCommand("USB连接专属", "adb --usb disconnect"),
         AdbCommand("查看应用自身域", "id"),
         AdbCommand("查看SeLinux状态", "getenforce"),
         AdbCommand("系统重启，相当于长按电源键", "svc power reboot"),

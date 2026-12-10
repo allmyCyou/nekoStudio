@@ -956,7 +956,7 @@ class MainActivity : ComponentActivity() {
 
         if (useUsb) {
             val head = cleaned.split("\\s+".toRegex()).getOrNull(0)?.lowercase()
-            if (head in setOf("connect", "pair", "mdns")) {
+            if (head in setOf("connect", "pair", "mdns", "disconnect")) {
                 appendLog("[error] --usb 不适用于网络命令 $head（请去掉 --usb）")
                 return
             }
@@ -1293,13 +1293,8 @@ class MainActivity : ComponentActivity() {
                     }
 
                     "disconnect" -> {
-                        if (useUsb) {
-                            adbService?.disconnectUsb()
-                            appendLog("[info] USB 已断开")
-                        } else {
-                            client.disconnect()
-                            appendLog("[info] TCP 已断开")
-                        }
+                        client.disconnect()
+                        appendLog("[info] TCP 已断开")
                     }
 
                     else -> {
