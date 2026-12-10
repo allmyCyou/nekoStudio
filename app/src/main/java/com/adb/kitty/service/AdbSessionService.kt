@@ -783,7 +783,11 @@ class AdbSessionService : Service() {
         adbUsbSync = null
         adbUsbAbb = null
 
-        val keyManager: AdbKeyManager
+        val defaultComment = "nekoStudio@adbClient"
+        val keyManager = AdbKeyManager().apply {
+            initFromDirectory(File(this@AdbSessionService.filesDir, "adb_keys"), comment = defaultComment)
+        }
+
         val km = keyManager ?: run {
             appendLog("[error] keyManager 未初始化，无法进行 ADB 握手")
             conn.releaseInterface(iface)
