@@ -65,6 +65,7 @@ public class AdbUsbHostConnection(
     private val writeLock = Mutex()
 
     // ============ ADB 连接层状态 ============
+    @Volatile private var useChecksum: Boolean = true
     private val _state = MutableStateFlow<UsbAdbState>(UsbAdbState.Disconnected)
     public val state: StateFlow<UsbAdbState> = _state.asStateFlow()
 
@@ -107,6 +108,7 @@ public class AdbUsbHostConnection(
         disconnect()
         isCleanedUp.set(false)
         ownsTransport = true
+        useChecksum = true
         if (!open(timeoutMs)) return@withContext false
         handshakeAndStart(authTimeoutMs, systemIdentity)
     }
@@ -144,6 +146,7 @@ public class AdbUsbHostConnection(
     ): Boolean = withContext(Dispatchers.IO) {
         disconnect()
         isCleanedUp.set(false)
+        useChecksum = true
 
         // 端点合法性校验（防止外部传错方向/类型）
         if (inEp.type != UsbConstants.USB_ENDPOINT_XFER_BULK ||
@@ -191,7 +194,7 @@ public class AdbUsbHostConnection(
 
         try {
             val isDelayedAck = hasFeature(AdbCommand.FEATURE_DELAYED_ACK)
-            val initialRxWindow = if (isDelayedAck) negotiatedMaxPayloadSize else 0
+            val initialRxWindow = if (isDelayedAck) AdbCommand.INITIAL_DELAYED_ACK_BYTES else 0
             val destNul = if (destination.endsWith("\u0000")) destination else "$destination\u0000"
             sendPacketInternal(AdbPacket.createOpen(localId, destNul, initialRxWindow))
 
@@ -216,12 +219,12 @@ public class AdbUsbHostConnection(
         activeStreams.remove(localId)
     }
 
-    /** dispatch loop 与流共用的写入口（串行化，USB 可靠传输，始终 skip checksum）。 */
+    /** dispatch loop 与流共用的写入口 */
     internal suspend fun sendPacketInternal(packet: AdbPacket) {
         writeLock.withLock {
             val conn = connection ?: throw IOException("USB connection closed")
             val epOut = outEndpoint ?: throw IOException("USB OUT endpoint null")
-            val bytes = packet.toByteArray(skipChecksum = true)
+            val bytes = packet.toByteArray(skipChecksum = !useChecksum)
             if (bytes.isEmpty()) return@withLock
 
             val deadline = nowMs() + 5000
@@ -232,6 +235,17 @@ public class AdbUsbHostConnection(
                 val n = conn.bulkTransfer(epOut, bytes, written, bytes.size - written, remaining)
                 if (n < 0) throw IOException("USB write error at offset $written")
                 written += n
+            }
+
+            // USB ZLP：传输长度恰好是 wMaxPacketSize 整数倍时，必须补零长度包，
+            // 否则对端 USB controller 认为传输未结束而一直 pending，流永久挂死。
+            // 对应 AOSP libusb backend 的 LIBUSB_TRANSFER_ADD_ZERO_PACKET。
+            val maxPacketSize = epOut.maxPacketSize
+            if (maxPacketSize > 0 && written > 0 && written % maxPacketSize == 0) {
+                val remaining = remainingMs(deadline)
+                if (remaining <= 0) throw IOException("USB ZLP timeout after ${bytes.size}B")
+                val n = conn.bulkTransfer(epOut, EMPTY_BYTES, 0, 0, remaining)
+                if (n < 0) throw IOException("USB ZLP write failed after ${bytes.size}B")
             }
         }
     }
@@ -254,7 +268,15 @@ public class AdbUsbHostConnection(
             val packet = readPacketInternal(deadline, AdbCommand.CONNECT_MAXDATA)
             when (packet.command) {
                 AdbCommand.CMD_CNXN -> {
+                    if (packet.arg0 < AdbCommand.A_VERSION_MIN) {
+                        IOException(
+                            "Peer ADB protocol version too old: 0x${Integer.toHexString(packet.arg0)} " +
+                            "(min 0x${Integer.toHexString(AdbCommand.A_VERSION_MIN)})"
+                        )
+                    }
                     negotiatedVersion = minOf(packet.arg0, AdbCommand.A_VERSION)
+                    // 协商完成：对端版本 >= SKIP_CHECKSUM 才跳过后续校验和
+                    useChecksum = negotiatedVersion < AdbCommand.A_VERSION_SKIP_CHECKSUM
                     if (packet.arg1 > 0) {
                         negotiatedMaxPayloadSize = minOf(packet.arg1, AdbCommand.CONNECT_MAXDATA)
                     }
@@ -440,6 +462,20 @@ public class AdbUsbHostConnection(
                     buf
                 } else ByteArray(0)
 
+                // AOSP 语义：发送方 data_check == 0 表示其主动跳过校验，接收方遇到 0 也跳过；
+                // 否则严格校验。不能依赖 useChecksum——adbd 可能在我们收到它的 CNXN 之前
+                // 就已经把 use_checksum 置 false 并发 0，此时我方 useChecksum 仍为 true。
+                if (header.dataCheck != 0) {
+                    val actual = AdbCommand.calculateChecksum(payload)
+                    if (actual != header.dataCheck) {
+                        throw IOException(
+                            "ADB checksum mismatch: cmd=0x${Integer.toHexString(header.command)} " +
+                            "expected=0x${Integer.toHexString(header.dataCheck)} " +
+                            "actual=0x${Integer.toHexString(actual)}"
+                        )
+                    }
+                }
+
                 AdbPacket(header.command, header.arg0, header.arg1, payload)
             }
         }
@@ -521,6 +557,7 @@ public class AdbUsbHostConnection(
 
     public companion object {
         private const val DISPATCH_IDLE_TIMEOUT_MS = 5_000L
+        private val EMPTY_BYTES: ByteArray = ByteArray(0)
 
         public fun isAdbInterface(iface: UsbInterface): Boolean =
             iface.interfaceClass == UsbConstants.USB_CLASS_VENDOR_SPEC &&

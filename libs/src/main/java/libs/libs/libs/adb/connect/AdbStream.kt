@@ -30,6 +30,7 @@ public class AdbStream(
     private val streamReadMutex = Mutex()
 
     private val availableSendBytes = AtomicLong(maxPayloadSize.toLong())
+    private val unackedRxBytes = AtomicLong(0)
 
     internal val incomingChannel = Channel<AdbPacket>(Channel.UNLIMITED)
     internal val ackQuotaChannel = Channel<Int>(Channel.UNLIMITED)
@@ -104,8 +105,11 @@ public class AdbStream(
     }
 
     private suspend fun sendAckForBytes(byteCount: Int) {
-        if (delayedAckEnabled && byteCount > 0) {
-            connection.sendPacket(AdbPacket.createOkay(localId, remoteId, ackBytes = byteCount))
+        if (!delayedAckEnabled || byteCount <= 0) return
+        val total = unackedRxBytes.addAndGet(byteCount.toLong())
+        if (total >= AdbCommand.INITIAL_DELAYED_ACK_BYTES) {
+            val ackBytes = unackedRxBytes.getAndSet(0).toInt()
+            connection.sendPacket(AdbPacket.createOkay(localId, remoteId, ackBytes = ackBytes))
         }
     }
 

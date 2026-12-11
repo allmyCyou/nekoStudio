@@ -31,7 +31,7 @@ public class AdbConnection(
     private val _state = MutableStateFlow<AdbConnectionState>(AdbConnectionState.Disconnected)
     public val state: StateFlow<AdbConnectionState> = _state.asStateFlow()
 
-    private var negotiatedVersion: Int = AdbCommand.A_VERSION
+    private var negotiatedVersion: Int = AdbCommand.A_STLS_VERSION
     public var negotiatedMaxPayloadSize: Int = AdbCommand.MAX_PAYLOAD
         private set
 
@@ -79,7 +79,7 @@ public class AdbConnection(
                 val finalIdentity = systemIdentity ?: "host::features=${defaultFeatureList.joinToString(",")}"
 
                 val cnxnPacket = AdbPacket.createCnxn(
-                    version = AdbCommand.A_VERSION,
+                    version = AdbCommand.A_STLS_VERSION,
                     maxPayload = AdbCommand.CONNECT_MAXDATA,
                     features = defaultFeatureList,
                     systemIdentity = finalIdentity
@@ -105,7 +105,7 @@ public class AdbConnection(
                     throw IllegalStateException("Unexpected packet during handshake: 0x${Integer.toHexString(response.command)}")
                 }
 
-                negotiatedVersion = minOf(response.arg0, AdbCommand.A_VERSION)
+                negotiatedVersion = minOf(response.arg0, AdbCommand.A_STLS_VERSION)
                 val peerMaxData = response.arg1
                 if (peerMaxData > 0) {
                     negotiatedMaxPayloadSize = minOf(peerMaxData, AdbCommand.CONNECT_MAXDATA)
@@ -213,7 +213,7 @@ public class AdbConnection(
 
         try {
             val isDelayedAck = hasFeature(AdbCommand.FEATURE_DELAYED_ACK)
-            val initialRxWindow = if (isDelayedAck) negotiatedMaxPayloadSize else 0
+            val initialRxWindow = if (isDelayedAck) AdbCommand.INITIAL_DELAYED_ACK_BYTES else 0
             val openPacket = AdbPacket.createOpen(localId, formattedDestination, initialRxWindow)
 
             sendPacket(openPacket)

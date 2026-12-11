@@ -9,6 +9,7 @@ public object AdbCommand {
     public const val CMD_WRTE: Int = 0x45545257 // "WRTE"
     public const val CMD_CLSE: Int = 0x45534c43 // "CLSE"
     public const val CMD_STLS: Int = 0x534c5453 // "STLS" (Android 11+ TLS 握手指令)
+    public const val CMD_SYNC: Int = 0x434e5953 // "SYNC"
 
     // AUTH 类型子参数
     public const val AUTH_TOKEN: Int = 1
@@ -17,12 +18,13 @@ public object AdbCommand {
 
     // STLS (StartTLS) 协议版本号
     public const val A_STLS_VERSION: Int = 0x01000000
+    public const val A_STLS_VERSION_MIN: Int = 0x01000000
 
     // ADB 协议版本号
     public const val A_VERSION_MIN: Int = 0x01000000 // 基础协议版本 1.0
     public const val A_VERSION_SKIP_CHECKSUM: Int = 0x01000001 // 跳过 CRC32 校验版本
-    // 标准 AOSP 1.0.0 版本号
-    public const val A_VERSION: Int = 0x01000000
+    // adb.h 里就是这么写的
+    public const val A_VERSION: Int = 0x01000001
 
     // 载荷与数据缓冲区限制
     public const val MAX_PAYLOAD_V1: Int = 4 * 1024 // 握手阶段 CNXN 载荷上限 (4KB)
@@ -33,14 +35,15 @@ public object AdbCommand {
     public const val FEATURE_DELAYED_ACK: String = "delayed_ack"
     public const val INITIAL_DELAYED_ACK_BYTES: Int = 32 * 1024 * 1024 // 32MB 初始 Rx 窗口
 
-    // kadb / AOSP 默认推荐的 ADB Feature 列表
+    // AOSP 默认推荐的 ADB Feature 列表
     public val DEFAULT_FEATURES: List<String> = listOf(
         "shell_v2",
         "cmd",
         "abb_exec",
         "stat_v2",
         "ls_v2",
-        "sendrecv_v2"
+        "sendrecv_v2",
+        "delayed_ack"
     )
 
     /**

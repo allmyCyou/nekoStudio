@@ -47,6 +47,7 @@ public class UsbAdbStream internal constructor(
     private val streamWriteMutex = Mutex()
     private val streamReadMutex = Mutex()
     private val availableSendBytes = AtomicLong(maxPayloadSize.toLong())
+    private val unackedRxBytes = AtomicLong(0)
 
     internal val incomingChannel = Channel<AdbPacket>(Channel.UNLIMITED)
     internal val ackQuotaChannel = Channel<Int>(Channel.UNLIMITED)
@@ -88,11 +89,17 @@ public class UsbAdbStream internal constructor(
             val data = packet.payload
             if (delayedAckEnabled) {
                 if (data.isNotEmpty()) {
-                    connection.sendPacketInternal(AdbPacket.createOkay(localId, remoteId, ackBytes = data.size))
+                    val total = unackedRxBytes.addAndGet(data.size.toLong())
+                    if (total >= AdbCommand.INITIAL_DELAYED_ACK_BYTES) {
+                        val ackBytes = unackedRxBytes.getAndSet(0).toInt()
+                        connection.sendPacketInternal(AdbPacket.createOkay(localId, remoteId, ackBytes = ackBytes))
+                    }
+                    // 未达阈值：不发 OKAY，让 adbd 继续"透支"它的 available_send_bytes
                 }
             } else {
                 connection.sendPacketInternal(AdbPacket.createOkay(localId, remoteId))
             }
+
             data
         }
     }
