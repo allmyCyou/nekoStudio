@@ -27,6 +27,9 @@ import libs.libs.libs.adb.usb.host.AdbUsbHostConnection
 import libs.libs.libs.adb.usb.host.UsbAdbState
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.merge
@@ -74,7 +77,10 @@ public class AdbClient(
     public fun createMdnsManager(context: Context): AdbMdnsManager = AdbMdnsManager(context)
 
     // 3. USB 扩展模块
+    private val clientScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+
     @Volatile private var usbConnection: AdbUsbHostConnection? = null
+    @Volatile private var usbStateJob: Job? = null
     @Volatile private var _usbShell: AdbShellClient? = null
     @Volatile private var _usbSync: AdbSyncClientV2? = null
     @Volatile private var _usbAbb: AdbAbbClient? = null
@@ -112,8 +118,8 @@ public class AdbClient(
     ): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             ensureKeyLoaded()
-            disconnectUsb()  // 热插拔重连：旧连接先 release+close
-    
+            disconnectUsb()
+
             val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
             val conn = AdbUsbHostConnection(usbManager, device, keyManager)
             val ok = conn.connect(timeoutMs = timeoutMs, authTimeoutMs = authTimeoutMs)
@@ -125,17 +131,20 @@ public class AdbClient(
                 }
                 throw IllegalStateException(reason)
             }
-    
+
             usbConnection = conn
             _usbShell = AdbShellClient(conn)
             _usbSync = AdbSyncClientV2(conn)
             _usbAbb = AdbAbbClient(conn)
-    
-            coroutineScope.launch {
+
+            usbStateJob?.cancel()
+            usbStateJob = clientScope.launch {
                 conn.state.collect { s ->
                     if (s is UsbAdbState.Disconnected && usbConnection === conn) {
                         usbConnection = null
-                        _usbShell = null; _usbSync = null; _usbAbb = null
+                        _usbShell = null
+                        _usbSync = null
+                        _usbAbb = null
                     }
                 }
             }
@@ -174,7 +183,9 @@ public class AdbClient(
     }
 
     fun disconnectUsb() {
-        usbConnection?.let { runCatching { it.disconnect() } }  // ownsTransport=true → release+close
+        usbStateJob?.cancel()
+        usbStateJob = null
+        usbConnection?.let { runCatching { it.disconnect() }.getOrNull() }
         usbConnection = null
         _usbShell = null
         _usbSync = null
