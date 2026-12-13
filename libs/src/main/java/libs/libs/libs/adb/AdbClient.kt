@@ -187,7 +187,7 @@ public class AdbClient(
     fun disconnectUsb() {
         usbStateJob?.cancel()
         usbStateJob = null
-        usbConnection?.let { runCatching { it.disconnect() }.getOrNull() }
+        usbConnection?.let { runCatching { it.disconnect() }.onFailure { e -> } }
         usbConnection = null
         _usbShell = null
         _usbSync = null
