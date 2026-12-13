@@ -24,6 +24,7 @@ import libs.libs.libs.adb.sync.SyncFlags
 import libs.libs.libs.adb.sync.AdbPushHelper
 import libs.libs.libs.adb.usb.accessory.AdbUsbAccessoryManager
 import libs.libs.libs.adb.usb.host.AdbUsbHostConnection
+import libs.libs.libs.adb.usb.host.UsbAdbState
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
