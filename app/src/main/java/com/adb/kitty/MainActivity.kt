@@ -956,11 +956,11 @@ class MainActivity : ComponentActivity() {
 
         if (useUsb) {
             val head = cleaned.split("\\s+".toRegex()).getOrNull(0)?.lowercase()
-            if (head in setOf("connect", "pair", "mdns", "disconnect")) {
+            if (head in setOf("connect", "pair", "mdns")) {
                 appendLog("[error] --usb 不适用于网络命令 $head（请去掉 --usb）")
                 return
             }
-            if (adbService?.usbConnection == null) {
+            if (adbService?.isUsbAdbConnected != true) {
                 appendLog("[error] USB ADB 未连接，请先通过 OTG 插线授权")
                 return
             }
@@ -1294,7 +1294,8 @@ class MainActivity : ComponentActivity() {
 
                     "disconnect" -> {
                         client.disconnect()
-                        appendLog("[info] TCP 已断开")
+                        client.disconnectUsb()
+                        appendLog("[info] ADB 连接已主动断开")
                     }
 
                     else -> {
