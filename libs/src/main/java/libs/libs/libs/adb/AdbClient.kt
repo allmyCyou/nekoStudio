@@ -81,7 +81,7 @@ public class AdbClient(
     // 3. USB 扩展模块
     private val clientScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
-    @Volatile private var usbConnection: AdbUsbHostConnection? = null
+    @Volatile public var usbConnection: AdbUsbHostConnection? = null
     @Volatile private var usbStateJob: Job? = null
     @Volatile private var _usbShell: AdbShellClient? = null
     @Volatile private var _usbSync: AdbSyncClientV2? = null

@@ -634,6 +634,7 @@ class AdbSessionService : Service() {
     val usbShell: AdbShellClient? get() = adbClient.usbShell
     val usbSync: AdbSyncClientV2? get() = adbClient.usbSync
     val usbAbb: AdbAbbClient? get() = adbClient.usbAbb
+    val usbConnection: AdbUsbHostConnection? get() = adbClient.usbConnection
     val usbState: UsbAdbState? get() = adbClient.usbState?.value
     val usbFeatures: Set<String> get() = adbClient.usbFeatures
     val isUsbAdbConnected: Boolean get() = adbClient.isUsbConnected
