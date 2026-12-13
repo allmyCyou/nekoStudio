@@ -72,6 +72,21 @@ public class AdbClient(
     public fun createMdnsManager(context: Context): AdbMdnsManager = AdbMdnsManager(context)
 
     // 3. USB 扩展模块
+    @Volatile private var usbConnection: AdbUsbHostConnection? = null
+    @Volatile private var _usbShell: AdbShellClient? = null
+    @Volatile private var _usbSync: AdbSyncClientV2? = null
+    @Volatile private var _usbAbb: AdbAbbClient? = null
+
+    val usbShell: AdbShellClient? get() = _usbShell
+    val usbSync: AdbSyncClientV2? get() = _usbSync
+    val usbAbb: AdbAbbClient? get() = _usbAbb
+    val usbState: StateFlow<UsbAdbState>? get() = usbConnection?.state
+    val usbFeatures: Set<String> get() = usbConnection?.features ?: emptySet()
+    val isUsbConnected: Boolean get() = usbConnection?.state?.value is UsbAdbState.Connected
+
+    fun hasUsbPermission(context: Context, device: UsbDevice): Boolean =
+        (context.getSystemService(Context.USB_SERVICE) as UsbManager).hasPermission(device)
+
     public fun createUsbHostConnection(context: Context, device: UsbDevice): AdbUsbHostConnection {
         ensureKeyLoaded()
         val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
@@ -81,6 +96,87 @@ public class AdbClient(
     public fun createUsbHostConnection(usbManager: UsbManager, device: UsbDevice): AdbUsbHostConnection {
         ensureKeyLoaded()
         return AdbUsbHostConnection(usbManager, device, keyManager)
+    }
+
+    /**
+     * 一键建立 USB ADB：open → claim 255/66/1 → 找 bulk 端点 → 握手
+     * 物理连接所有权归 AdbUsbHostConnection（ownsTransport=true），失败/断开自动 release+close
+     */
+    suspend fun connectUsb(
+        context: Context,
+        device: UsbDevice,
+        timeoutMs: Int = 5000,
+        authTimeoutMs: Long = 60_000L
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            ensureKeyLoaded()
+            disconnectUsb()  // 热插拔重连：旧连接先 release+close
+    
+            val usbManager = context.getSystemService(Context.USB_SERVICE) as UsbManager
+            val conn = AdbUsbHostConnection(usbManager, device, keyManager)
+            val ok = conn.connect(timeoutMs = timeoutMs, authTimeoutMs = authTimeoutMs)
+            if (!ok) {
+                // 失败原因区分：底层 open() 失败通常是权限/接口/端点问题，握手失败是授权/协议问题
+                val reason = when {
+                    !usbManager.hasPermission(device) -> "USB 权限未授予"
+                    else -> "ADB USB 握手失败（对方未授权 USB 调试？接口/端点异常？）"
+                }
+                throw IllegalStateException(reason)
+            }
+    
+            usbConnection = conn
+            _usbShell = AdbShellClient(conn)
+            _usbSync = AdbSyncClientV2(conn)
+            _usbAbb = AdbAbbClient(conn)
+    
+            coroutineScope.launch {
+                conn.state.collect { s ->
+                    if (s is UsbAdbState.Disconnected && usbConnection === conn) {
+                        usbConnection = null
+                        _usbShell = null; _usbSync = null; _usbAbb = null
+                    }
+                }
+            }
+        }
+    }
+
+    suspend fun connectUsbWithRetry(
+        context: Context,
+        device: UsbDevice,
+        maxAttempts: Int = 3,
+        retryDelayMs: Long = 5_000L,
+        authTimeoutMs: Long = 60_000L
+    ): Result<Unit> = withContext(Dispatchers.IO) {
+        var lastError: Throwable? = null
+
+        repeat(maxAttempts) { attempt ->
+            coroutineContext.ensureActive()   // 拔线/销毁时及时退出
+
+            if (attempt > 0) {
+                // 重试前确认设备仍在线（拔线后旧 UsbDevice 会失效）
+                val um = context.getSystemService(Context.USB_SERVICE) as UsbManager
+                if (um.deviceList.values.none { it.deviceId == device.deviceId }) {
+                    return@withContext Result.failure(
+                        IllegalStateException("设备已断开，停止重试")
+                    )
+                }
+                delay(retryDelayMs)
+            }
+
+            val r = connectUsb(context, device, authTimeoutMs = authTimeoutMs)
+            if (r.isSuccess) return@withContext r
+            lastError = r.exceptionOrNull()
+        }
+
+        Result.failure(lastError ?: IllegalStateException("ADB USB 连接失败（未知原因）"))
+    }
+
+    fun disconnectUsb() {
+        usbConnection?.let { runCatching { it.disconnect() } }  // ownsTransport=true → release+close
+        usbConnection = null
+        _usbShell = null
+        _usbSync = null
+        _usbAbb = null
     }
 
     public fun createUsbAccessoryManager(context: Context): AdbUsbAccessoryManager {

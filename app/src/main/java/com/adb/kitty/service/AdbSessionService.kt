@@ -631,19 +631,12 @@ class AdbSessionService : Service() {
         return finalIcon
     }
 
-    @Volatile private var adbUsbConnection: AdbUsbHostConnection? = null
-    @Volatile private var adbUsbShell: AdbShellClient? = null
-    @Volatile private var adbUsbSync: AdbSyncClientV2? = null
-    @Volatile private var adbUsbAbb: AdbAbbClient? = null
-
-    val usbShell: AdbShellClient? get() = adbUsbShell
-    val usbSync: AdbSyncClientV2? get() = adbUsbSync
-    val usbAbb: AdbAbbClient? get() = adbUsbAbb
-
-    val usbConnection: AdbUsbHostConnection? get() = adbUsbConnection
-    val usbState: UsbAdbState? get() = adbUsbConnection?.state?.value
-    val usbFeatures: Set<String> get() = adbUsbConnection?.features ?: emptySet()
-    val isUsbAdbConnected: Boolean get() = adbUsbConnection?.state?.value is UsbAdbState.Connected
+    val usbShell: AdbShellClient? get() = adbClient.usbShell
+    val usbSync: AdbSyncClientV2? get() = adbClient.usbSync
+    val usbAbb: AdbAbbClient? get() = adbClient.usbAbb
+    val usbState: UsbAdbState? get() = adbClient.usbState?.value
+    val usbFeatures: Set<String> get() = adbClient.usbFeatures
+    val isUsbAdbConnected: Boolean get() = adbClient.isUsbConnected
 
     /**
      * 根据设备识别模式构建对应的物理通信管道
@@ -718,7 +711,15 @@ class AdbSessionService : Service() {
 
                 UsbDeviceMode.ADB -> {
                     appendLog("[INFO] ADB 设备已建立物理管道")
-                    handleUsbAdbMode(usbManager, device, conn, intf, epIn, epOut, serialNumber)
+                    adbClient.connectUsbWithRetry(this@AdbSessionService, device)
+                    .onSuccess {
+                        appendLog("[success] ADB USB 连接成功 | 序列号: ${runCatching { device.serialNumber }.getOrNull()}")
+                        appendLog("[INFO] banner: ${adbClient.usbConnection?.banner}")
+                        appendLog("[INFO] features: ${adbClient.usbFeatures.joinToString(",")}")
+                    }
+                    .onFailure { e ->
+                        appendLog("[error] ADB USB 连接失败: ${e.message}")
+                    }
                 }
 
                 UsbDeviceMode.QUALCOMM_9008 -> {
@@ -762,77 +763,6 @@ class AdbSessionService : Service() {
 
                 UsbDeviceMode.UNKNOWN -> {
                     appendLog("[INFO] 设备连接成功: ${mode.displayName}")
-                }
-            }
-        }
-    }
-
-    private suspend fun handleUsbAdbMode(
-        usbManager: UsbManager,
-        device: UsbDevice,
-        conn: UsbDeviceConnection,
-        iface: UsbInterface,
-        inEp: UsbEndpoint,
-        outEp: UsbEndpoint,
-        serial: String
-    ) {
-        // 清理上一次 ADB USB（支持热插拔重连）
-        adbUsbConnection?.disconnect()
-        adbUsbConnection = null
-        adbUsbShell = null
-        adbUsbSync = null
-        adbUsbAbb = null
-
-        val defaultComment = "nekoStudio@adbClient"
-        val km = AdbKeyManager().apply {
-            initFromDirectory(File(this@AdbSessionService.filesDir, "adb_keys"), comment = defaultComment)
-        }
-
-        // 把已 open + claim 的连接交给 AdbUsbHostConnection，只做协议层
-        val adbConn = AdbUsbHostConnection(usbManager, device, km)
-        appendLog("[INFO] 正在握手 (CNXN + AUTH)，首次连接请在设备上允许 USB 调试.")
-
-        val ok = adbConn.connectWithOpened(
-            conn = conn,
-            iface = iface,
-            inEp = inEp,
-            outEp = outEp,
-            authTimeoutMs = 60_000L
-        )
-
-        if (!ok) {
-            appendLog("[error] ADB 握手失败")
-            // connectWithOpened 内部 ownsTransport=false，不 close；Service 负责清理
-            conn.releaseInterface(iface)
-            conn.close()
-            this@AdbSessionService.usbConn = null
-            return
-        }
-
-        adbUsbConnection = adbConn
-        adbUsbShell = AdbShellClient(adbConn)
-        adbUsbSync = AdbSyncClientV2(adbConn)
-        adbUsbAbb = AdbAbbClient(adbConn)
-
-        appendLog("[success] ADB USB 连接成功 | 序列号: $serial")
-        appendLog("[INFO] banner: ${adbConn.banner}")
-        appendLog("[INFO] features (${adbConn.features.size}): ${adbConn.features.joinToString(",")}")
-
-        // 监听到 Disconnected 时，Service 负责 release + close 物理连接
-        serviceScope.launch {
-            adbConn.state.collect { s ->
-                when (s) {
-                    is UsbAdbState.Disconnected -> {
-                        appendLog("[warn] USB ADB 连接已断开")
-                        // 物理连接清理（可能在 USB 拔线时抛异常，忽略即可）
-                        runCatching { conn.releaseInterface(iface) }.onFailure { e -> }
-                        runCatching { conn.close() }.onFailure { e -> }
-                        if (this@AdbSessionService.usbConn === conn) {
-                            this@AdbSessionService.usbConn = null
-                        }
-                    }
-                    is UsbAdbState.Error -> appendLog("[error] USB ADB 异常: ${s.throwable.message}")
-                    else -> {}
                 }
             }
         }
@@ -1296,12 +1226,8 @@ class AdbSessionService : Service() {
         releaseWakeLock()
         terminateCurrentCommand()
         closeUsbConnection()
-        adbClient.disconnect()
-        adbUsbConnection?.disconnect()
-        adbUsbConnection = null
-        adbUsbShell = null
-        adbUsbSync = null
-        adbUsbAbb = null
+        adbClient.disconnectUsb()   // USB ADB
+        adbClient.disconnect()      // Wi-Fi ADB
         super.onDestroy()
     }
 }
