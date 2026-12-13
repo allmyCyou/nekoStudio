@@ -1146,7 +1146,7 @@ class MainActivity : ComponentActivity() {
                         val target = tokens.getOrNull(1) ?: ""
                         val success = if (useUsb) {
                             runCatching {
-                                val c = adbService!!.usbConnection!!
+                                val c = adbService!!.isUsbAdbConnected!!
                                 val dest = if (target.isBlank()) "reboot:" else "reboot:$target"
                                 val s = c.openStream(dest)
                                 s?.close()
