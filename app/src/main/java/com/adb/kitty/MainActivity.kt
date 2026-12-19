@@ -113,6 +113,7 @@ import com.adb.kitty.R
 import libs.libs.libs.adb.shell.AdbShellClient
 import libs.libs.libs.adb.sync.AdbPushHelper
 import libs.libs.libs.adb.abb.AbbUninstallOptions
+import libs.libs.libs.adb.usb.host.UsbAdbState
 
 @Keep
 class MainActivity : ComponentActivity() {
@@ -960,8 +961,8 @@ class MainActivity : ComponentActivity() {
                 appendLog("[error] --usb 不适用于网络命令 $head（请去掉 --usb）")
                 return
             }
-            if (adbService?.usbConnection == null) {
-                appendLog("[error] USB ADB 未连接，请先通过 OTG 插线授权")
+            if (adbService?.usbState !is UsbAdbState.Connected) {
+                appendLog("[error] USB ADB 未连接或已断开，请重新插线授权")
                 return
             }
         }
