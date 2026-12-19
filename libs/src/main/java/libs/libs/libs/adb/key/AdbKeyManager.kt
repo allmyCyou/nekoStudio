@@ -173,6 +173,9 @@ public class AdbKeyManager(
     }
 
     public fun signToken(token: ByteArray): ByteArray {
+        require(token.size == 20) {
+            "Invalid ADB AUTH token size: ${token.size} (expected 20)"
+        }
         val privKey = privateKey ?: throw IllegalStateException("PrivateKey is not loaded")
         return try {
             val signer = RSADigestSigner(SHA1Digest())
