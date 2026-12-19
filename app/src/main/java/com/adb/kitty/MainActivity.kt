@@ -960,7 +960,7 @@ class MainActivity : ComponentActivity() {
                 appendLog("[error] --usb 不适用于网络命令 $head（请去掉 --usb）")
                 return
             }
-            if (adbService?.isUsbAdbConnected != true) {
+            if (adbService?.usbConnection == null) {
                 appendLog("[error] USB ADB 未连接，请先通过 OTG 插线授权")
                 return
             }
