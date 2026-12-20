@@ -712,15 +712,22 @@ class AdbSessionService : Service() {
 
                 UsbDeviceMode.ADB -> {
                     appendLog("[INFO] ADB 设备已建立物理管道")
-                    adbClient.connectUsbWithRetry(this@AdbSessionService, device)
-                    .onSuccess {
-                        appendLog("[success] ADB USB 连接成功 | 序列号: ${runCatching { device.serialNumber }.getOrNull()}")
-                        appendLog("[INFO] banner: ${adbClient.usbConnection?.banner}")
-                        appendLog("[INFO] features: ${adbClient.usbFeatures.joinToString(",")}")
-                    }
-                    .onFailure { e ->
-                        appendLog("[error] ADB USB 连接失败: ${e.message}")
-                    }
+                    adbClient.connectUsbWithRetry(
+                        context = this@AdbSessionService,
+                        device = device,
+                        conn = conn,
+                        iface = intf,
+                        inEp = epIn,
+                        outEp = epOut
+                    )
+                        .onSuccess {
+                            appendLog("[success] ADB USB 连接成功 | 序列号: ${runCatching { device.serialNumber }.getOrNull()}")
+                            appendLog("[INFO] banner: ${adbClient.usbConnection?.banner}")
+                            appendLog("[INFO] features: ${adbClient.usbFeatures.joinToString(",")}")
+                        }
+                        .onFailure { e ->
+                            appendLog("[error] ADB USB 连接失败: ${e.message}")
+                        }
                 }
 
                 UsbDeviceMode.QUALCOMM_9008 -> {
