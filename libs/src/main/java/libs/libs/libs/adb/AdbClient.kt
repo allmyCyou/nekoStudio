@@ -222,7 +222,7 @@ public class AdbClient(
         _usbAbb = null
 
         // ownsTransport=false：AdbUsbHostConnection.doCleanup() 只清引用，不碰物理连接
-        runCatching { adb?.disconnect() }
+        runCatching { adb?.disconnect() }.onFailure { e -> }
     }
 
     public fun createUsbAccessoryManager(context: Context): AdbUsbAccessoryManager {
