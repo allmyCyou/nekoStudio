@@ -961,10 +961,6 @@ class MainActivity : ComponentActivity() {
                 appendLog("[error] --usb 不适用于网络命令 $head（请去掉 --usb）")
                 return
             }
-            if (adbService?.usbState !is UsbAdbState.Connected) {
-                appendLog("[error] USB ADB 未连接或已断开，请重新插线授权")
-                return
-            }
         }
 
         val tokens = adbCmd.split("\\s+".toRegex())
