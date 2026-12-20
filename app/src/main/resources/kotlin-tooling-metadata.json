@@ -12,7 +12,7 @@
     "org.lsposed.hiddenapibypass": "6.2",
     "com.github.topjohnwu.libsu": "6.0.0",
     "nayukiQR": "1.8.0",
-    "zxingCode": "3.5.4"
+    "zxingCode": "3.6.0"
   },
   "projectTargets": [
     {
